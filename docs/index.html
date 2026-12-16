@@ -1,1 +1,41 @@
-index.html
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Scanner</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a7d4f">
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--card:#f4f4f2;--mut:#6b6b6b;--acc:#0a7d4f}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--card:#222;--mut:#9a9a9a;--acc:#4cd694}}
+body{margin:0;padding:14px;background:var(--bg);color:var(--fg);font:15px/1.35 system-ui,sans-serif;max-width:760px;margin:auto}
+h1{font-size:20px;margin:0}.sub{color:var(--mut);font-size:13px;margin:4px 0 12px}
+input{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:15px;margin-bottom:10px}
+.row{background:var(--card);border-radius:10px;padding:9px 12px;margin-bottom:8px}
+.top{display:flex;align-items:center;gap:10px}
+.rk{color:var(--mut);width:34px;font-size:13px}.tk{font-weight:600;font-size:16px;flex:1}
+.gr{font-weight:700;color:var(--acc);width:20px;text-align:center}.pr{text-align:right;font-size:13px}
+.det{font-size:12px;color:var(--mut);margin-top:4px;overflow-wrap:anywhere}a{color:var(--acc)}
+.up{color:var(--acc)}.dn{color:#d14b4b}
+</style></head><body>
+<h1>Market Scanner</h1><div class="sub" id="meta">Loading…</div>
+<input id="q" placeholder="Search watch list by ticker" autocapitalize="characters">
+<div id="list"></div>
+<script>
+const $=n=>Number(n).toLocaleString(), usd=n=>'$'+$(n);
+let data=[],shown=200;
+function draw(){
+  const q=document.getElementById('q').value.trim().toUpperCase();
+  const f=data.filter(r=>!q||r.ticker.startsWith(q));
+  document.getElementById('list').innerHTML=f.slice(0,shown).map(r=>{
+    let d=[`${r.vol_ratio}× volume · ${usd(r.dollar_vol)} traded`];
+    if(r.options)d.push(`Options (${r.bias}): `+r.options.slice(0,2).map(o=>`${o.expiry} ${o.strike}${o.type[0].toUpperCase()} ${usd(o.premium)}`).join(', '));
+    if(r.insider)d.push('Exec buying: '+r.insider.map(i=>`${i.insider} (${i.title}) ${usd(i.value)} <a href="${i.filing}">Form 4</a>`).join('; '));
+    return `<div class="row"><div class="top"><span class="rk">#${r.rank}</span><span class="tk">${r.ticker}</span>
+      <span class="gr">${r.grade}</span><span class="pr">${r.score}/100<br>${usd(r.price)} <span class="${r.move_pct>=0?'up':'dn'}">${r.move_pct>0?'+':''}${r.move_pct}%</span></span></div>
+      <div class="det">${d.join('<br>')}</div></div>`}).join('')+(f.length>shown?`<button onclick="shown+=200;draw()" style="width:100%;padding:10px;border-radius:10px;border:0;background:var(--card);color:var(--fg);font-size:15px">Show more (${f.length-shown} left)</button>`:'');
+}
+function load(){fetch('results.json?'+Date.now()).then(r=>r.json()).then(d=>{
+  data=d.results;
+  document.getElementById('meta').textContent=`Updated ${new Date(d.generated_at).toLocaleTimeString()} · ${$(d.scored)} stocks scored · ${$(d.results.length)} on the watch list`;
+  draw()}).catch(()=>document.getElementById('meta').textContent='No results yet. Run the scan first.')}
+document.getElementById('q').oninput=draw;load();setInterval(load,300000);
