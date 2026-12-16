@@ -19,6 +19,7 @@ input{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;borde
 .fl{display:flex;gap:8px}.fl input{flex:1}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .chip{padding:6px 12px;border-radius:16px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:14px}
+.bd{font-size:10px;border:1px solid currentColor;border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:middle}
 .chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 </style></head><body>
 <h1>Market Scanner</h1><div class="sub" id="meta">Loading…</div>
@@ -31,16 +32,19 @@ input{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;borde
 <script>
 const $=n=>Number(n).toLocaleString(), usd=n=>'$'+$(n);
 let data=[],shown=200;const G=new Set(),S=new Set();
+const cp=r=>{const o=r.options||[],s=t=>o.filter(x=>x.type===t).reduce((a,x)=>a+x.premium,0);return [s('call'),s('put')]};
 function draw(){
   const q=document.getElementById('q').value.trim().toUpperCase();
   const lo=parseFloat(document.getElementById('pmin').value),hi=parseFloat(document.getElementById('pmax').value);
-  const f=data.filter(r=>(!q||r.ticker.startsWith(q))&&(isNaN(lo)||r.price>=lo)&&(isNaN(hi)||r.price<=hi)&&(!G.size||G.has(r.grade))&&(!S.has('vol')||r.vol_ratio>=2)&&(!S.has('opt')||r.options)&&(!S.has('ins')||r.insider));
+  const f=data.filter(r=>(!q||r.ticker.startsWith(q))&&(isNaN(lo)||r.price>=lo)&&(isNaN(hi)||r.price<=hi)&&(!G.size||G.has(r.grade))&&(!S.has('vol')||r.vol_ratio>=2)&&(!S.has('opt')||r.options)&&(!S.has('call')||(r.options&&cp(r)[0]>=cp(r)[1]))&&(!S.has('put')||(r.options&&cp(r)[1]>cp(r)[0]))&&(!S.has('ins')||r.insider));
   document.getElementById('cnt').textContent=f.length.toLocaleString()+' match';
   document.getElementById('list').innerHTML=f.slice(0,shown).map(r=>{
     let d=[`${r.vol_ratio}× volume · ${usd(r.dollar_vol)} traded`];
-    if(r.options)d.push(`Options (${r.bias}): `+r.options.slice(0,2).map(o=>`${o.expiry} ${o.strike}${o.type[0].toUpperCase()} ${usd(o.premium)}`).join(', '));
-    if(r.insider)d.push('Exec buying: '+r.insider.map(i=>`${i.insider} (${i.title}) ${usd(i.value)} <a href="${i.filing}">Form 4</a>`).join('; '));
-    return `<div class="row"><div class="top"><span class="rk">#${r.rank}</span><span class="tk">${r.ticker}</span>
+    const [c,p]=cp(r),callish=c>=p;
+    if(r.options){d.push(`<b>Options: ${callish?'CALLS':'PUTS'} lead</b> · calls ${usd(c)} · puts ${usd(p)}`);
+      d.push(r.options.slice(0,3).map(o=>`${o.expiry} $${o.strike} <b>${o.type.toUpperCase()}</b> · ${$(o.volume)} contracts · ${usd(o.premium)}`).join('<br>'))}
+    if(r.insider)d.push('<b>INSIDER BUYING (SEC Form 4):</b> '+r.insider.map(i=>`${i.insider} (${i.title}) bought ${usd(i.value)} on ${i.date} <a href="${i.filing}">filing</a>`).join('; '));
+    return `<div class="row"><div class="top"><span class="rk">#${r.rank}</span><span class="tk">${r.ticker}${r.options?`<span class="bd ${callish?'up':'dn'}">${callish?'CALLS':'PUTS'}</span>`:''}${r.insider?'<span class="bd up">INSIDER</span>':''}</span>
       <span class="gr">${r.grade}</span><span class="pr">${r.score}/100<br>${usd(r.price)} <span class="${r.move_pct>=0?'up':'dn'}">${r.move_pct>0?'+':''}${r.move_pct}%</span></span></div>
       <div class="det">${d.join('<br>')}</div></div>`}).join('')+(f.length>shown?`<button onclick="shown+=200;draw()" style="width:100%;padding:10px;border-radius:10px;border:0;background:var(--card);color:var(--fg);font-size:15px">Show more (${f.length-shown} left)</button>`:'');
 }
@@ -50,7 +54,7 @@ function load(){fetch('results.json?'+Date.now()).then(r=>r.json()).then(d=>{
   draw()}).catch(()=>document.getElementById('meta').textContent='No results yet. Run the scan first.')}
 function chips(id,items,set){const el=document.getElementById(id);items.forEach(([k,l])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;b.onclick=()=>{set.has(k)?set.delete(k):set.add(k);b.classList.toggle('on');shown=200;draw()};el.appendChild(b)})}
 chips('gr',['A','B','C','D','F'].map(g=>[g,g]),G);
-chips('sg',[['vol','Volume 2×+'],['opt','Options'],['ins','Insider buying']],S);
+chips('sg',[['vol','Volume 2×+'],['opt','Any options'],['call','Calls'],['put','Puts'],['ins','Insider buying']],S);
 ['q','pmin','pmax'].forEach(i=>document.getElementById(i).oninput=()=>{shown=200;draw()});load();setInterval(load,300000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
