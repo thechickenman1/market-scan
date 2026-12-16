@@ -16,16 +16,26 @@ input{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;borde
 .gr{font-weight:700;color:var(--acc);width:20px;text-align:center}.pr{text-align:right;font-size:13px}
 .det{font-size:12px;color:var(--mut);margin-top:4px;overflow-wrap:anywhere}a{color:var(--acc)}
 .up{color:var(--acc)}.dn{color:#d14b4b}
+.fl{display:flex;gap:8px}.fl input{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{padding:6px 12px;border-radius:16px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:14px}
+.chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 </style></head><body>
 <h1>Market Scanner</h1><div class="sub" id="meta">Loading…</div>
 <input id="q" placeholder="Search watch list by ticker" autocapitalize="characters">
+<div class="fl"><input id="pmin" type="number" inputmode="decimal" placeholder="Min price $"><input id="pmax" type="number" inputmode="decimal" placeholder="Max price $"></div>
+<div class="chips" id="gr"></div>
+<div class="chips" id="sg"></div>
+<div class="sub" id="cnt"></div>
 <div id="list"></div>
 <script>
 const $=n=>Number(n).toLocaleString(), usd=n=>'$'+$(n);
-let data=[],shown=200;
+let data=[],shown=200;const G=new Set(),S=new Set();
 function draw(){
   const q=document.getElementById('q').value.trim().toUpperCase();
-  const f=data.filter(r=>!q||r.ticker.startsWith(q));
+  const lo=parseFloat(document.getElementById('pmin').value),hi=parseFloat(document.getElementById('pmax').value);
+  const f=data.filter(r=>(!q||r.ticker.startsWith(q))&&(isNaN(lo)||r.price>=lo)&&(isNaN(hi)||r.price<=hi)&&(!G.size||G.has(r.grade))&&(!S.has('vol')||r.vol_ratio>=2)&&(!S.has('opt')||r.options)&&(!S.has('ins')||r.insider));
+  document.getElementById('cnt').textContent=f.length.toLocaleString()+' match';
   document.getElementById('list').innerHTML=f.slice(0,shown).map(r=>{
     let d=[`${r.vol_ratio}× volume · ${usd(r.dollar_vol)} traded`];
     if(r.options)d.push(`Options (${r.bias}): `+r.options.slice(0,2).map(o=>`${o.expiry} ${o.strike}${o.type[0].toUpperCase()} ${usd(o.premium)}`).join(', '));
@@ -38,6 +48,9 @@ function load(){fetch('results.json?'+Date.now()).then(r=>r.json()).then(d=>{
   data=d.results;
   document.getElementById('meta').textContent=`Updated ${new Date(d.generated_at).toLocaleTimeString()} · ${$(d.scored)} stocks scored · ${$(d.results.length)} on the watch list`;
   draw()}).catch(()=>document.getElementById('meta').textContent='No results yet. Run the scan first.')}
-document.getElementById('q').oninput=draw;load();setInterval(load,300000);
+function chips(id,items,set){const el=document.getElementById(id);items.forEach(([k,l])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;b.onclick=()=>{set.has(k)?set.delete(k):set.add(k);b.classList.toggle('on');shown=200;draw()};el.appendChild(b)})}
+chips('gr',['A','B','C','D','F'].map(g=>[g,g]),G);
+chips('sg',[['vol','Volume 2×+'],['opt','Options'],['ins','Insider buying']],S);
+['q','pmin','pmax'].forEach(i=>document.getElementById(i).oninput=()=>{shown=200;draw()});load();setInterval(load,300000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
