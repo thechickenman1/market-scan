@@ -1,7 +1,8 @@
+yaml
 name: scan
 on:
   schedule:
-    - cron: "*/15 13-21 * * 1-5"   # every 15 min across US market hours (UTC, covers daylight saving)
+    - cron: "*/15 13-21 * * 1-5"
   workflow_dispatch:
 concurrency:
   group: scan
