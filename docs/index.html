@@ -39,3 +39,5 @@ function load(){fetch('results.json?'+Date.now()).then(r=>r.json()).then(d=>{
   document.getElementById('meta').textContent=`Updated ${new Date(d.generated_at).toLocaleTimeString()} · ${$(d.scored)} stocks scored · ${$(d.results.length)} on the watch list`;
   draw()}).catch(()=>document.getElementById('meta').textContent='No results yet. Run the scan first.')}
 document.getElementById('q').oninput=draw;load();setInterval(load,300000);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
