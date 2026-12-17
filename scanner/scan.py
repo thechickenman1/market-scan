@@ -18,7 +18,7 @@ CFG = {
     "min_avg_dollar_volume": 0,          # 0 = keep every stock over the price floor
     "deep_scan_n": 60,                   # most active names that get the options/insider check
     "publish_n": 10000,                  # publish the whole watch list
-    "opt_min_volume": 500, "opt_vol_oi_x": 3.0, "opt_min_premium": 100_000, "opt_expiries": 3,
+    "opt_min_volume": 500, "opt_vol_oi_x": 3.0, "opt_min_premium": 100_000, "opt_expiries": 3, "otm_min_pct": 5.0,
     "insider_days": 30, "insider_min_value": 100_000,
 }
 EXEC_WORDS = ("chief", "ceo", "cfo", "coo", "cto", "president", "chairman", "founder")
@@ -69,7 +69,7 @@ def screen(tickers):
 
 
 # ---------- stage 2 ----------
-def options_signal(t):
+def options_signal(t, spot):
     tk, hits = yf.Ticker(t), []
     for exp in tk.options[: CFG["opt_expiries"]]:
         ch = tk.option_chain(exp)
@@ -78,10 +78,12 @@ def options_signal(t):
                 vol, oi, px = float(r.volume), float(r.openInterest), float(r.lastPrice)
                 prem = vol * px * 100
                 if vol >= CFG["opt_min_volume"] and vol >= CFG["opt_vol_oi_x"] * max(oi, 1) and prem >= CFG["opt_min_premium"]:
-                    hits.append({"expiry": exp, "type": side, "strike": float(r.strike), "volume": int(vol),
-                                 "open_interest": int(oi), "premium": int(prem)})
+                    k = float(r.strike)
+                    otm = (k / spot - 1) * 100 if side == "call" else (1 - k / spot) * 100
+                    hits.append({"expiry": exp, "type": side, "strike": k, "volume": int(vol),
+                                 "open_interest": int(oi), "premium": int(prem), "otm_pct": round(otm, 1)})
     hits.sort(key=lambda x: -x["premium"])
-    return hits[:5] or None
+    return hits[:40] or None
 
 
 def recent_form4_issuers(cik2t):
@@ -166,10 +168,13 @@ def main():
     deep = {r["ticker"] for r in rows[: CFG["deep_scan_n"]]} | (fresh & by_t.keys()) | (set(state["hits"]) & by_t.keys())
     for t in deep:
         r = by_t[t]
-        for name, fn in (("options", lambda: options_signal(t)), ("insider", lambda: insider_check(t, uni[t], state))):
+        for name, fn in (("options", lambda: options_signal(t, r["price"])), ("insider", lambda: insider_check(t, uni[t], state))):
             try:
                 v = fn()
-                if v:
+                if v and name == "options":
+                    r["otm_options"] = [h for h in v if h["otm_pct"] >= CFG["otm_min_pct"]][:3]
+                    r["options"] = v[:5]
+                elif v:
                     r[name] = v
             except Exception as e:
                 print(t, name, e)
@@ -183,9 +188,11 @@ def main():
     rows.sort(key=lambda r: (-r["score"], -r["dollar_vol"]))
     for i, r in enumerate(rows, 1):
         r["rank"] = i
+    otm = [{"ticker": r["ticker"], "price": r["price"], **o} for r in rows for o in r.get("otm_options", [])]
+    otm.sort(key=lambda o: -o["premium"])
     os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
     json.dump(state, open(STATE_PATH, "w"))
-    json.dump({"generated_at": dt.datetime.utcnow().isoformat() + "Z", "universe": len(uni), "scored": len(rows),
+    json.dump({"generated_at": dt.datetime.utcnow().isoformat() + "Z", "universe": len(uni), "scored": len(rows), "otm": otm[:100],
                "results": rows[: CFG["publish_n"]]}, open(os.path.join(ROOT, "docs", "results.json"), "w"))
     print("done")
 
